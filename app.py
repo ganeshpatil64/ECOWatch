@@ -1,68 +1,65 @@
 import streamlit as st
 import requests
 
-# 1. UI SETUP
-st.set_page_config(page_title="EcoWatch", page_icon="🌍")
-st.title("🌍 EcoWatch: Real-Time Environment")
+# --- 1. PAGE CONFIG ---
+st.set_page_config(page_title="EcoWatch Pro", page_icon="🌍")
 
-# 2. USER INPUT
-city = st.text_input("Enter a City Name:", placeholder="e.g. Mumbai")
+# --- 2. SESSION MEMORY (Prevents the app from forgetting) ---
+if 'history' not in st.session_state:
+    st.session_state.history = []
 
-# 3. THE "WAITER" (Function to fetch data)
-def get_weather(city_name):
-    # REPLACE 'your_api_key_here' with your actual key
-    API_KEY = "d8d8462ac499f2bfc2bde48e7f9386e" 
+# --- 3. THE BRAIN (Data Fetching) ---
+def get_weather_data(city_name):
+    # Your API Key from the screenshot
+    API_KEY = "ed90e9b7d7d343a28dbb2c9bf045285b" 
     url = f"http://api.openweathermap.org/data/2.5/weather?q={city_name}&appid={API_KEY}&units=metric"
     
     try:
-        response = requests.get(url)
+        response = requests.get(url, timeout=5)
         data = response.json()
-        
-        # Check if the city was found
-        if data["cod"] != 200:
-            return None, data["message"]
-        return data, None
+        if response.status_code == 200:
+            return data, None
+        else:
+            return None, data.get("message", "City not found")
     except Exception as e:
-        return None, str(e)
+        return None, "Connection Error"
 
-# 4. EXECUTION
+# --- 4. SIDEBAR HISTORY ---
+st.sidebar.title("🕒 Recent Searches")
+for h in st.session_state.history[::-1]:
+    st.sidebar.info(h)
+
+# --- 5. MAIN UI ---
+st.title("🌍 EcoWatch Tracker")
+city = st.text_input("Enter a City Name:", placeholder="e.g. Mumbai")
+
 if st.button("Check Environment"):
-    # VALIDATION: Ensure input isn't empty
-    if not city.strip():
-        st.error("Validation Error: Please enter a city name.")
-    else:
-        with st.spinner('Fetching live data...'):
-            data, error = get_weather(city)
-            
-            if error:
-                st.error(f"Error: {error}")
-            else:
-                # 5. DYNAMIC UI DISPLAY (Requirement 2)
-                st.subheader(f"Results for {data['name']}, {data['sys']['country']}")
-                
-                # Using Columns for a clean layout
-                col1, col2 = st.columns(2)
-                col1.metric("Temperature", f"{data['main']['temp']} °C")
-                col2.metric("Humidity", f"{data['main']['humidity']}%")
-                
-                st.write(f"Condition: **{data['weather'][0]['description'].title()}**")
-                st.balloons() # Just for fun!
-                # --- HEALTH SCORE LOGIC (Data Modeling) ---
-def calculate_eco_score(temp, humidity):
-    # This is a custom formula to show "Climate Comfort"
-    # It's a simple model: high heat + high humidity = lower comfort
-    score = 100 - (abs(25 - temp) * 2) - (humidity / 10)
-    return max(0, min(100, score)) # Keep it between 0 and 100
+    clean_city = city.strip()
+    
+    # IMPORTANT: We define these as None first so the 'NameError' disappears!
+    data = None
+    error = None
 
-# Inside your 'if st.button' section:
-if not error:
-    temp = data['main']['temp']
-    hum = data['main']['humidity']
-    
-    eco_score = calculate_eco_score(temp, hum)
-    
-    st.subheader("📊 Eco-Analysis")
-    if eco_score > 70:
-        st.success(f"Eco-Score: {eco_score:.1f}/100 (Optimal Conditions)")
+    if not clean_city:
+        st.error("⚠️ Validation Error: Please enter a city name.")
     else:
-        st.warning(f"Eco-Score: {eco_score:.1f}/100 (Sub-optimal Conditions)")
+        with st.spinner("Fetching live data..."):
+            data, error = get_weather_data(clean_city)
+            
+            # Now 'error' is guaranteed to exist
+            if error:
+                st.error(f"❌ API Error: {error.title()}")
+            elif data:
+                # SUCCESS: Extract data
+                temp = data['main']['temp']
+                hum = data['main']['humidity']
+                name = data['name']
+                
+                # Update History
+                st.session_state.history.append(f"{name}: {temp}°C")
+                
+                # Show results in clean metrics
+                col1, col2 = st.columns(2)
+                col1.metric("Temperature", f"{temp} °C")
+                col2.metric("Humidity", f"{hum}%")
+                st.balloons()
